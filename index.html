@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kaleidoscope Pro POC</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            color: white;
+            font-family: system-ui, -apple-system, sans-serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+        }
+        .controls-panel {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(20px);
+            padding: 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            width: calc(100% - 80px);
+            max-width: 320px;
+            z-index: 20;
+            transition: all 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+            transform-origin: top right;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .controls-panel.hidden-ui {
+            transform: scale(0.5) translate(100px, -100px);
+            opacity: 0;
+            pointer-events: none;
+        }
+        #toggleBtn {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            width: 50px;
+            height: 50px;
+            border: none;
+            border-radius: 50%;
+            color: white;
+            font-size: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+            cursor: pointer;
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275), background 0.3s;
+        }
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            background: #222;
+            border-radius: 5px;
+            outline: none;
+            accent-color: var(--theme-color, #6366f1);
+            margin: 10px 0;
+        }
+        .param-group {
+            margin-bottom: 14px;
+        }
+        label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            font-weight: 800;
+            color: #888;
+            letter-spacing: 0.05em;
+        }
+        select {
+            -webkit-appearance: none;
+            appearance: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body style="--theme-color: #6366f1;">
+
+    <button id="toggleBtn" aria-label="Menu">
+        <span id="toggleIcon">×</span>
+    </button>
+
+    <div class="controls-panel" id="ui">
+        <h2 class="text-lg font-black mb-4 border-b border-white/10 pb-2" style="color: var(--theme-color);">KALEIDOSCOPE</h2>
+        
+        <div class="param-group">
+            <label>Segments miroir <span id="slicesVal">12</span></label>
+            <input type="range" id="slices" min="4" max="32" step="2" value="12">
+        </div>
+
+        <div class="param-group">
+            <label>Rotation <span id="rotateSpeedVal">0.6</span></label>
+            <input type="range" id="rotateSpeed" min="0" max="5" step="0.1" value="0.6">
+        </div>
+
+        <div class="param-group">
+            <label>Vitesse Zoom <span id="zoomSpeedVal">1.0</span></label>
+            <input type="range" id="zoomSpeed" min="0" max="5" step="0.1" value="1.0">
+        </div>
+
+        <div class="param-group">
+            <label>Densité <span id="formCountVal">150</span></label>
+            <input type="range" id="formCount" min="50" max="500" step="10" value="150">
+        </div>
+
+        <div class="param-group">
+            <label>Échelle <span id="sizeMultVal">1.8</span></label>
+            <input type="range" id="sizeMult" min="0.5" max="5" step="0.1" value="1.8">
+        </div>
+
+        <div class="param-group">
+            <label>Opacité formes <span id="baseOpacityVal">0.7</span></label>
+            <input type="range" id="baseOpacity" min="0.1" max="1" step="0.05" value="0.7">
+        </div>
+
+        <div class="param-group">
+            <label>Persistance <span id="trailVal">0.25</span></label>
+            <input type="range" id="trail" min="0.01" max="1" step="0.01" value="0.25">
+        </div>
+
+        <div class="param-group">
+            <label>Thème visuel</label>
+            <select id="palette" class="w-full bg-gray-900 border border-white/10 rounded-lg p-3 text-xs outline-none mt-2 font-bold">
+                <option value="electric" data-color="#00ffff">Électrique (Cyan / Magenta)</option>
+                <option value="sunset" data-color="#ff4500">Crépuscule (Feu / Rose)</option>
+                <option value="toxic" data-color="#adff2f">Acide (Limon / Vert)</option>
+                <option value="royal" data-color="#ffd700">Royal (Or / Bleu)</option>
+                <option value="galaxy" data-color="#bf00ff">Galactique (Indigo / Violet)</option>
+                <option value="ice" data-color="#ffffff">Cristal (Glace / Blanc)</option>
+            </select>
+        </div>
+
+        <button id="resetBtn" class="w-full py-3 rounded-xl font-black text-xs uppercase tracking-widest mt-2 transition-all active:scale-95 shadow-lg" style="background: var(--theme-color);">
+            Régénérer Aléatoire
+        </button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        /**
+         * KALEIDOSCOPE POC - LOGIQUE CORE
+         */
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const toggleBtn = document.getElementById('toggleBtn');
+        const toggleIcon = document.getElementById('toggleIcon');
+        const uiPanel = document.getElementById('ui');
+        
+        const inputs = ['slices', 'rotateSpeed', 'zoomSpeed', 'formCount', 'sizeMult', 'trail', 'baseOpacity'];
+        const controls = {};
+        inputs.forEach(id => {
+            controls[id] = document.getElementById(id);
+            controls[id + 'Val'] = document.getElementById(id + 'Val');
+        });
+        const paletteSelect = document.getElementById('palette');
+        const resetBtn = document.getElementById('resetBtn');
+
+        let width, height, radius;
+        let particles = [];
+        let globalRotation = 0;
+
+        const palettes = {
+            electric: [180, 300, 200, 330],
+            sunset: [10, 340, 45, 20],
+            toxic: [70, 110, 50, 140],
+            royal: [45, 230, 200, 55],
+            galaxy: [260, 290, 310, 240],
+            ice: [190, 210, 180, 225]
+        };
+
+        class Particle {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.angle = Math.random() * Math.PI * 2;
+                this.dist = Math.random() * radius;
+                this.vDist = (Math.random() - 0.5) * 2; 
+                this.vAngle = (Math.random() - 0.5) * 0.012;
+                
+                // Diversité des formes: 0=poly, 1=star, 2=line, 3=circle
+                this.type = Math.floor(Math.random() * 4);
+                this.sides = Math.floor(Math.random() * 4) + 3; 
+                
+                const sizeBase = parseFloat(controls.sizeMult.value);
+                this.size = (Math.random() * 45 + 10) * sizeBase;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.vRot = (Math.random() - 0.5) * 0.05;
+
+                this.assignColor();
+            }
+
+            assignColor() {
+                const p = palettes[paletteSelect.value];
+                const baseOpacity = parseFloat(controls.baseOpacity.value);
+                const opacity = (Math.random() * 0.5 + 0.5) * baseOpacity;
+
+                if (paletteSelect.value === 'ice' && Math.random() > 0.6) {
+                    this.color = `hsla(0, 0%, 100%, ${opacity})`;
+                } else {
+                    const hue = p[Math.floor(Math.random() * p.length)];
+                    const sat = 90;
+                    const light = 60;
+                    this.color = `hsla(${hue}, ${sat}%, ${light}%, ${opacity})`;
+                }
+            }
+
+            update(zSpeed) {
+                this.dist += this.vDist * zSpeed;
+                this.angle += this.vAngle;
+                this.rotation += this.vRot;
+                if (this.dist > radius * 1.2) this.dist = 0;
+                else if (this.dist < -60) this.dist = radius;
+            }
+
+            draw() {
+                ctx.save();
+                const x = Math.cos(this.angle) * this.dist;
+                const y = Math.sin(this.angle) * this.dist;
+                ctx.translate(x, y);
+                ctx.rotate(this.rotation);
+                
+                ctx.fillStyle = this.color;
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = Math.max(1, this.size / 5);
+                ctx.lineCap = 'round';
+
+                ctx.beginPath();
+                if (this.type === 0) { // Polygone
+                    for (let i = 0; i < this.sides; i++) {
+                        const px = Math.cos(i * Math.PI * 2 / this.sides) * this.size;
+                        const py = Math.sin(i * Math.PI * 2 / this.sides) * this.size;
+                        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                } 
+                else if (this.type === 1) { // Étoile
+                    for (let i = 0; i < this.sides * 2; i++) {
+                        const r = (i % 2 === 0) ? this.size : this.size / 2.2;
+                        const px = Math.cos(i * Math.PI / this.sides) * r;
+                        const py = Math.sin(i * Math.PI / this.sides) * r;
+                        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                else if (this.type === 2) { // Ligne / Bâton
+                    ctx.moveTo(-this.size, 0);
+                    ctx.lineTo(this.size, 0);
+                    ctx.stroke();
+                }
+                else if (this.type === 3) { // Point
+                    ctx.arc(0, 0, this.size / 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        function updateThemeColor() {
+            const selectedOption = paletteSelect.options[paletteSelect.selectedIndex];
+            const color = selectedOption.getAttribute('data-color');
+            document.body.style.setProperty('--theme-color', color);
+            toggleBtn.style.background = color;
+        }
+
+        function init() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            radius = Math.sqrt(width*width + height*height) / 1.7;
+            updateThemeColor();
+            createParticles();
+        }
+
+        function createParticles() {
+            particles = [];
+            const count = parseInt(controls.formCount.value);
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle());
+            }
+        }
+
+        function draw() {
+            const trailAlpha = parseFloat(controls.trail.value);
+            ctx.fillStyle = `rgba(0, 0, 0, ${trailAlpha})`;
+            ctx.fillRect(0, 0, width, height);
+
+            const slices = parseInt(controls.slices.value);
+            const rSpeed = parseFloat(controls.rotateSpeed.value) * 0.005;
+            const zSpeed = parseFloat(controls.zoomSpeed.value);
+            const sliceAngle = (Math.PI * 2) / slices;
+
+            globalRotation += rSpeed;
+            particles.forEach(p => p.update(zSpeed));
+
+            ctx.save();
+            ctx.translate(width / 2, height / 2);
+            ctx.rotate(globalRotation);
+
+            for (let i = 0; i < slices; i++) {
+                ctx.save();
+                ctx.rotate(i * sliceAngle);
+                if (i % 2 === 1) ctx.scale(1, -1);
+
+                // Masque pour chaque tranche
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, radius, -sliceAngle/2, sliceAngle/2);
+                ctx.closePath();
+                ctx.clip();
+
+                particles.forEach(p => p.draw());
+                ctx.restore();
+            }
+            ctx.restore();
+            requestAnimationFrame(draw);
+        }
+
+        // Événements UI
+        toggleBtn.onclick = () => {
+            const isHidden = uiPanel.classList.toggle('hidden-ui');
+            toggleIcon.innerText = isHidden ? '+' : '×';
+            toggleBtn.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+        };
+
+        inputs.forEach(id => {
+            controls[id].oninput = (e) => {
+                controls[id + 'Val'].innerText = e.target.value;
+                if(id === 'baseOpacity') particles.forEach(p => p.assignColor());
+                if(id === 'formCount' || id === 'sizeMult') createParticles();
+            };
+        });
+
+        paletteSelect.onchange = () => {
+            updateThemeColor();
+            createParticles();
+        };
+
+        resetBtn.onclick = createParticles;
+        window.addEventListener('resize', init);
+
+        init();
+        draw();
+    </script>
+</body>
+</html>
+
